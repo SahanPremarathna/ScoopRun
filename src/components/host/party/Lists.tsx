@@ -95,11 +95,11 @@ function CheckRow({
         <span
           aria-hidden
           className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-xl border-[3px] text-2xl font-bold transition-colors",
-            checked ? "animate-pop border-mint-600 bg-mint-600 text-white" : "border-ink/30 bg-white text-transparent",
+            "grid size-10 shrink-0 select-none place-items-center rounded-xl border-[3px] text-2xl font-bold transition-colors",
+            checked ? "animate-pop border-mint-600 bg-mint-600 text-white" : "border-ink/30 bg-white",
           )}
         >
-          ✓
+          {checked ? "✓" : null}
         </span>
         <div className={cn("min-w-0 flex-1", checked && "opacity-75")}>{children}</div>
       </label>

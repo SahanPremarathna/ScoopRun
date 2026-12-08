@@ -159,7 +159,7 @@ export function NewPartyForm() {
             label="Who's paying? 💸"
             value={sponsorName}
             onChange={(e) => setSponsorName(e.target.value)}
-            placeholder="Mr. Ranil (or you!)"
+            placeholder="e.g. The boss (or you!)"
             maxLength={60}
             error={errors.sponsorName}
             autoComplete="off"

@@ -181,7 +181,7 @@ async function main() {
   }));
   const { data: party, error: pErr } = await host.rpc("create_party", {
     p_title: "Demo: Friday treat 🍦",
-    p_sponsor_name: "Mr. Ranil",
+    p_sponsor_name: "The Boss",
     p_sponsor_budget: 5000,
     p_currency: "LKR",
     p_items: items,
@@ -216,27 +216,27 @@ async function main() {
     if (error) throw error;
   };
 
-  const nimali = await join("Nimali");
-  const kasun = await join("Kasun");
-  const dilini = await join("Dilini");
-  await join("Tharindu"); // still choosing
+  const alex = await join("Alex");
+  const sam = await join("Sam");
+  const jordan = await join("Jordan");
+  await join("Taylor"); // still choosing
 
-  await pick(nimali, nimali.person_id, "Strawberry Cone", 1);
+  await pick(alex, alex.person_id, "Strawberry Cone", 1);
   const { data: proxy, error: proxyErr } = await anon.rpc("add_proxy_person", {
-    p_party_id: nimali.party_id,
-    p_token: nimali.session_token,
-    p_name: "Mr. Samith",
+    p_party_id: alex.party_id,
+    p_token: alex.session_token,
+    p_name: "Team Lead",
   });
   if (proxyErr) throw proxyErr;
-  await pick(nimali, (proxy as { person_id: string }).person_id, "Chocolate Cone", 1, "no nuts if possible");
-  await pick(kasun, kasun.person_id, "Choc Bar", 1);
-  await pick(dilini, dilini.person_id, "Mint Choc Chip Cup", 1);
-  await pick(dilini, dilini.person_id, "Mango Stick", 1); // one treat each: this swaps her pick
-  for (const j of [nimali, kasun]) {
+  await pick(alex, (proxy as { person_id: string }).person_id, "Chocolate Cone", 1, "no nuts if possible");
+  await pick(sam, sam.person_id, "Choc Bar", 1);
+  await pick(jordan, jordan.person_id, "Mint Choc Chip Cup", 1);
+  await pick(jordan, jordan.person_id, "Mango Stick", 1); // one treat each: this swaps the pick
+  for (const j of [alex, sam]) {
     const { error } = await anon.rpc("confirm_picks", { p_party_id: j.party_id, p_token: j.session_token });
     if (error) throw new Error(`confirm_picks: ${error.message}`);
   }
-  console.log("✓ 4 people joined: Nimali (+ Mr. Samith) and Kasun confirmed, Dilini picked, Tharindu still choosing");
+  console.log("✓ 4 people joined: Alex (+ Team Lead) and Sam confirmed, Jordan picked, Taylor still choosing");
 
   console.log(`
 🍦 Done!

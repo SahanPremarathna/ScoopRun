@@ -144,7 +144,7 @@ export function NameEntry() {
               setDup(null);
               setError(null);
             }}
-            placeholder="e.g. Kasun Perera"
+            placeholder="Your first and last name"
             autoComplete="name"
             autoCapitalize="words"
             maxLength={40}

@@ -63,6 +63,20 @@ export function HostParty() {
     return ok;
   }
 
+  /** "All handed out": tick everyone off first (closed parties are read-only), then finish. */
+  async function finishAllHandedOut() {
+    setBusy(true);
+    const ok = await mutate(
+      (d: HostPartyData) => ({ ...d, lines: d.lines.map((l) => ({ ...l, is_handed_out: true })) }),
+      () => supabaseBrowser().from("orders").update({ is_handed_out: true }).eq("party_id", party.id).eq("is_handed_out", false),
+    );
+    if (!ok) {
+      setBusy(false);
+      return;
+    }
+    await setStatus("closed");
+  }
+
   const title = party.title || "Scoop Party";
 
   return (
@@ -140,13 +154,13 @@ export function HostParty() {
       <ConfirmDialog
         open={dialog === "finish"}
         onClose={() => setDialog(null)}
-        onConfirm={() => void setStatus("closed")}
+        onConfirm={() => void finishAllHandedOut()}
         loading={busy}
         tone="mint"
-        title="Finish the party? ✅"
-        confirmLabel="Finish party"
+        title="Everyone got their ice cream? ✅"
+        confirmLabel="Yes, finish party"
       >
-        The party moves to your history (read-only) and the PIN stops working.
+        Everyone is marked as handed out, the party moves to your history (read-only) and the PIN stops working.
       </ConfirmDialog>
       <ConfirmDialog
         open={dialog === "cancel"}

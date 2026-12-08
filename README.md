@@ -51,7 +51,7 @@ npm run dev                  # http://localhost:3000
 npm run seed
 ```
 
-This creates (or reuses) the host user `SEED_HOST_EMAIL`, uploads **8 sample ice creams** (cute generated placeholder art, WebP), and creates a **demo party** in *picking*. Four people join: Nimali picks for "Mr. Samith" as a proxy, Nimali and Kasun confirm, Dilini has picked but not confirmed, and Tharindu is still choosing. It runs through the same RLS policies and RPCs as the app. The seed account has no password yet. Give it one with `npm run host-password -- <SEED_HOST_EMAIL> "<password>"`, then sign in at `/auth/login`.
+This creates (or reuses) the host user `SEED_HOST_EMAIL`, uploads **8 sample ice creams** (cute generated placeholder art, WebP), and creates a **demo party** in *picking*. Four people join: Alex also picks for "Team Lead" as a proxy, Alex and Sam confirm, Jordan has picked but not confirmed, and Taylor is still choosing. It runs through the same RLS policies and RPCs as the app. The seed account has no password yet. Give it one with `npm run host-password -- <SEED_HOST_EMAIL> "<password>"`, then sign in at `/auth/login`.
 
 ### Host accounts and passwords (local admin scripts)
 

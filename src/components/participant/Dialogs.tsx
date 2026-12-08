@@ -65,7 +65,7 @@ export function AddPersonDialog({
             setError(null);
             setDup(null);
           }}
-          placeholder="e.g. Mr. Samith"
+          placeholder="e.g. My manager"
           autoComplete="off"
           autoCapitalize="words"
           maxLength={40}
