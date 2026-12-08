@@ -66,14 +66,16 @@ export function LiveDashboard({ data, mutate, editable }: { data: HostPartyData;
     [participants, people, lines],
   );
   const picked = groups.filter((g) => g.qty > 0).length;
+  const confirmed = groups.filter((g) => g.qty > 0 && g.participant.confirmed_at).length;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start">
         <BudgetSummary total={total} budget={party.sponsor_budget} currency={currency} sponsor={party.sponsor_name} />
-        <div className="grid grid-cols-3 gap-3 text-center">
+        <div className="grid grid-cols-2 gap-3 text-center sm:grid-cols-4">
           <Stat label="People" value={participants.length} />
           <Stat label="Picked" value={`${picked}/${participants.length}`} />
+          <Stat label="Confirmed ✅" value={`${confirmed}/${participants.length}`} />
           <Stat label="Ice creams" value={totalQty(lines)} />
         </div>
       </div>
@@ -153,10 +155,10 @@ export function LiveDashboard({ data, mutate, editable }: { data: HostPartyData;
                     <span
                       className={cn(
                         "shrink-0 rounded-full px-3 py-1 text-xs font-extrabold",
-                        g.qty > 0 ? "bg-mint text-ink" : "bg-mango text-ink",
+                        g.qty === 0 ? "bg-mango text-ink" : g.participant.confirmed_at ? "bg-mint text-ink" : "bg-blueberry text-ink",
                       )}
                     >
-                      {g.qty > 0 ? `✅ Picked ${g.qty}` : "🤔 Still choosing"}
+                      {g.qty === 0 ? "🤔 Still choosing" : g.participant.confirmed_at ? "✅ Confirmed" : "🍦 Picked, not confirmed"}
                     </span>
                   </header>
                   {g.people.map(({ person, lines: pl }) =>
@@ -173,18 +175,13 @@ export function LiveDashboard({ data, mutate, editable }: { data: HostPartyData;
                             <li key={l.id} className="flex items-center gap-2 rounded-2xl bg-white/70 p-2 pl-3">
                               <div className="min-w-0 flex-1">
                                 <p className="font-bold">
-                                  <span className="tabular-nums">{l.qty} ×</span> {l.item_name}
+                                  {l.qty > 1 ? <span className="tabular-nums">{l.qty} × </span> : null}
+                                  {l.item_name}
                                 </p>
                                 {l.note ? <p className="text-sm text-ink-soft">📝 {l.note}</p> : null}
                               </div>
                               {editable ? (
                                 <div className="flex items-center gap-1">
-                                  <SmallBtn label={`One less ${l.item_name} for ${l.for_name}`} onClick={() => setLineQty(l, l.qty - 1)}>
-                                    −
-                                  </SmallBtn>
-                                  <SmallBtn label={`One more ${l.item_name} for ${l.for_name}`} onClick={() => setLineQty(l, l.qty + 1)} disabled={l.qty >= 20}>
-                                    +
-                                  </SmallBtn>
                                   <SmallBtn label={`Remove ${l.item_name} for ${l.for_name}`} onClick={() => setLineQty(l, 0)} danger>
                                     🗑
                                   </SmallBtn>

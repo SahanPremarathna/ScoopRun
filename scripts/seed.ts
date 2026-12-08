@@ -229,10 +229,14 @@ async function main() {
   });
   if (proxyErr) throw proxyErr;
   await pick(nimali, (proxy as { person_id: string }).person_id, "Chocolate Cone", 1, "no nuts if possible");
-  await pick(kasun, kasun.person_id, "Choc Bar", 2);
+  await pick(kasun, kasun.person_id, "Choc Bar", 1);
   await pick(dilini, dilini.person_id, "Mint Choc Chip Cup", 1);
-  await pick(dilini, dilini.person_id, "Mango Stick", 1);
-  console.log("✓ 4 people joined, 3 picked (incl. a proxy pick for Mr. Samith by Nimali)");
+  await pick(dilini, dilini.person_id, "Mango Stick", 1); // one treat each: this swaps her pick
+  for (const j of [nimali, kasun]) {
+    const { error } = await anon.rpc("confirm_picks", { p_party_id: j.party_id, p_token: j.session_token });
+    if (error) throw new Error(`confirm_picks: ${error.message}`);
+  }
+  console.log("✓ 4 people joined: Nimali (+ Mr. Samith) and Kasun confirmed, Dilini picked, Tharindu still choosing");
 
   console.log(`
 🍦 Done!

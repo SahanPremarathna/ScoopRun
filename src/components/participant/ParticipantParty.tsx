@@ -50,6 +50,7 @@ export function ParticipantParty() {
   const status = p.state.party.status;
   if (status === "lobby") return <Waiting state={p.state} connection={p.connection} />;
   if (status === "locked" || status === "closed") return <Locked state={p.state} picks={p.picks} />;
+  if (p.isConfirmed) return <ThankYou hook={p} state={p.state} />;
   return <Picker hook={p} state={p.state} />;
 }
 
@@ -144,6 +145,18 @@ function Picker({ hook, state }: { hook: Hook; state: PartyState }) {
   const myQty = groups.reduce((n, g) => n + g.qty, 0);
 
   const pickFor = (personId: string, itemId: string): Pick => hook.picks[`${personId}:${itemId}`] ?? { qty: 0, note: null };
+  const activeHasPick = Object.keys(hook.picks).some((k) => k.startsWith(`${active.id}:`));
+  const pickedPeople = groups.filter((g) => g.qty > 0).length;
+  const [askConfirm, setAskConfirm] = useState(false);
+
+  async function doConfirm() {
+    setAskConfirm(false);
+    setSheet(false);
+    await hook.confirm(true);
+  }
+  // Picked for proxies but not for yourself? Double-check before confirming.
+  const selfHasPick = Object.keys(hook.picks).some((k) => k.startsWith(`${self.id}:`));
+  const onConfirmClick = () => (selfHasPick ? void doConfirm() : setAskConfirm(true));
 
   function chooseMode(next: "me" | "other") {
     if (next === "me") setActiveId(self.id);
@@ -225,6 +238,9 @@ function Picker({ hook, state }: { hook: Hook; state: PartyState }) {
             <>Picking for: you ({self.name})</>
           )}
         </p>
+        <p className="mt-1.5 text-center text-sm font-bold text-vanilla/70">
+          {activeHasPick ? "🍦 Got it! Tap another ice cream to switch." : "One treat each: tap the one you want."}
+        </p>
       </div>
 
       {/* ---------- menu grid ---------- */}
@@ -242,11 +258,14 @@ function Picker({ hook, state }: { hook: Hook; state: PartyState }) {
                   key={item.party_item_id}
                   item={item}
                   currency={state.party.currency}
-                  qty={pick.qty}
+                  picked={pick.qty > 0}
+                  hasOtherPick={activeHasPick && pick.qty === 0}
                   note={pick.note}
                   forName={active.is_proxy ? active.name : "you"}
                   priority={i < 4}
-                  onQty={(qty) => hook.setPick(active.id, item.party_item_id, { qty, note: qty === 0 ? null : pick.note })}
+                  disabled={hook.confirming}
+                  onPick={() => hook.setPick(active.id, item.party_item_id, { qty: 1, note: null })}
+                  onRemove={() => hook.setPick(active.id, item.party_item_id, { qty: 0, note: null })}
                   onEditNote={() => setNoteFor({ personId: active.id, itemId: item.party_item_id })}
                 />
               );
@@ -258,13 +277,31 @@ function Picker({ hook, state }: { hook: Hook; state: PartyState }) {
       {/* ---------- primary action: my picks ---------- */}
       <div className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-night via-night/95 to-transparent px-4 pb-safe pt-8">
         <div className="mx-auto max-w-5xl">
-          <Button size="xl" className="w-full !justify-between" onClick={() => setSheet(true)}>
-            <span>🧺 My picks{myQty ? ` · ${myQty}` : ""}</span>
-            <span className="tabular-nums">
-              {hook.isSaving ? <span className="mr-2 text-base opacity-70">saving…</span> : null}
-              {formatMoney(myTotal, state.party.currency)}
-            </span>
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              size="xl"
+              variant="vanilla"
+              className="shrink-0 !px-5"
+              onClick={() => setSheet(true)}
+              aria-label={`My picks: ${myQty} treat${myQty === 1 ? "" : "s"}, ${formatMoney(myTotal, state.party.currency)}`}
+            >
+              🧺<span className="tabular-nums">{myQty}</span>
+            </Button>
+            <Button
+              size="xl"
+              variant="mint"
+              className="min-w-0 flex-1 max-sm:!px-4 sm:!justify-between"
+              disabled={myQty === 0}
+              loading={hook.confirming}
+              onClick={onConfirmClick}
+            >
+              <span className="truncate">{myQty === 0 ? "Pick a treat first" : `Confirm my pick${pickedPeople > 1 ? "s" : ""} ✅`}</span>
+              <span className="hidden shrink-0 tabular-nums sm:inline">
+                {hook.isSaving ? <span className="mr-2 text-base opacity-70">saving…</span> : null}
+                {myQty ? formatMoney(myTotal, state.party.currency) : null}
+              </span>
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -272,7 +309,7 @@ function Picker({ hook, state }: { hook: Hook; state: PartyState }) {
         <MyPicksList
           state={state}
           groups={groups}
-          onQty={(personId, itemId, qty, note) => hook.setPick(personId, itemId, { qty, note: qty === 0 ? null : note })}
+          onRemove={(personId, itemId) => hook.setPick(personId, itemId, { qty: 0, note: null })}
           onEditNote={(personId, itemId) => setNoteFor({ personId, itemId })}
           onRemovePerson={(id, name) => setRemoving({ id, name })}
         />
@@ -280,9 +317,15 @@ function Picker({ hook, state }: { hook: Hook; state: PartyState }) {
           <p className="font-display text-xl font-semibold text-ink">
             Total <span className="tabular-nums">{formatMoney(myTotal, state.party.currency)}</span>
           </p>
-          <Button variant="mint" size="lg" onClick={() => setSheet(false)}>
-            Keep picking
-          </Button>
+          {myQty > 0 ? (
+            <Button variant="mint" size="lg" loading={hook.confirming} onClick={onConfirmClick}>
+              Confirm ✅
+            </Button>
+          ) : (
+            <Button variant="mint" size="lg" onClick={() => setSheet(false)}>
+              Keep picking
+            </Button>
+          )}
         </div>
       </Modal>
 
@@ -328,6 +371,103 @@ function Picker({ hook, state }: { hook: Hook; state: PartyState }) {
       >
         Their picks will be removed too.
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={askConfirm}
+        onClose={() => setAskConfirm(false)}
+        onConfirm={doConfirm}
+        title="Nothing for you?"
+        confirmLabel="Confirm anyway"
+        cancelLabel="Pick mine"
+      >
+        You picked for others but not for yourself. You can still pick one for you.
+      </ConfirmDialog>
+    </main>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Confirmed: thank-you card (until the host locks)                    */
+/* ------------------------------------------------------------------ */
+function ThankYou({ hook, state }: { hook: Hook; state: PartyState }) {
+  const groups = useMemo(() => buildGroups(state, hook.picks), [state, hook.picks]);
+  const total = sumMoney(groups.map((g) => g.total));
+  const confirmedAt = state.me.confirmed_at ?? "";
+
+  useEffect(() => {
+    // One burst per confirmation (not on every refresh / reload).
+    const k = `scoop-run:thanks:${state.party.id}`;
+    try {
+      if (sessionStorage.getItem(k) === confirmedAt) return;
+      sessionStorage.setItem(k, confirmedAt);
+    } catch {
+      /* ignore */
+    }
+    celebrate();
+  }, [state.party.id, confirmedAt]);
+
+  return (
+    <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-6 px-4 pb-10 pt-6">
+      <PartyHeader state={state} connection={hook.connection} />
+
+      <section
+        aria-labelledby="thanks-h"
+        className="relative animate-pop overflow-hidden rounded-[32px] bg-vanilla px-5 pb-6 pt-8 text-center text-ink shadow-chunky"
+      >
+        <div aria-hidden className="pointer-events-none absolute -right-6 -top-6 text-8xl opacity-15">
+          🍦
+        </div>
+        <div aria-hidden className="animate-bob text-7xl">
+          💝
+        </div>
+        <h1 id="thanks-h" className="mt-3 text-3xl font-bold sm:text-4xl">
+          Thank you, {state.me.display_name}!
+        </h1>
+        <p className="mt-2 text-lg text-ink-soft" role="status">
+          Your pick is in ✅
+        </p>
+
+        <ul className="mt-5 flex flex-col gap-2 text-left">
+          {groups
+            .filter((g) => g.qty > 0)
+            .map((g) =>
+              g.lines.map(({ item, pick }) => (
+                <li key={`${g.person.id}:${item.party_item_id}`} className="flex items-center gap-3 rounded-2xl bg-white/80 p-3 ring-1 ring-ink/10">
+                  <span aria-hidden className="text-2xl">
+                    🍨
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-display text-lg font-semibold leading-tight">{item.name}</p>
+                    <p className="truncate text-sm font-bold text-ink-soft">
+                      for {g.person.is_proxy ? g.person.name : "you"}
+                      {pick.note ? ` · 📝 ${pick.note}` : ""}
+                    </p>
+                  </div>
+                  <p className="shrink-0 font-bold tabular-nums">{formatMoney(item.price * pick.qty, state.party.currency)}</p>
+                </li>
+              )),
+            )}
+        </ul>
+        {groups.filter((g) => g.qty > 0).length > 1 ? (
+          <p className="mt-3 text-right font-display text-lg font-semibold tabular-nums">
+            Total {formatMoney(total, state.party.currency)}
+          </p>
+        ) : null}
+
+        <div className="mt-6 rounded-2xl bg-strawberry/15 px-4 py-3">
+          <p className="font-display text-xl font-semibold">Treat by {state.party.sponsor_name} 🎉</p>
+          <p className="text-ink-soft">Don&apos;t forget to say thanks!</p>
+        </div>
+      </section>
+
+      <div className="flex flex-col items-center gap-3 text-center">
+        <p className="text-vanilla/80" aria-live="polite">
+          Sit tight, the ice cream run starts when the host locks picks 🍦🏃
+        </p>
+        <Button variant="outline" size="lg" loading={hook.confirming} onClick={() => void hook.confirm(false)}>
+          ✏️ Change my pick
+        </Button>
+      </div>
     </main>
   );
 }

@@ -3,7 +3,9 @@
 A small, Kahoot-inspired web app for office ice cream runs. It replaces the paper slip.
 
 - The **host** starts a party and shares a 6-digit PIN or QR code.
-- Everyone **joins with a PIN and their real name**, with no account, and picks from a photo menu. They can also pick **for someone else** (the boss, an absent colleague).
+- Everyone **joins with a PIN and their real name**, with no account, and picks **one treat** from a photo menu (tap another to switch). They can also pick **for someone else** (the boss, an absent colleague), who gets one treat too.
+- When they're happy, they tap **Confirm my pick ✅** and get a **thank-you card**. They can still change their mind until the host locks.
+- The host sees who is ✅ confirmed, 🍦 picked but not confirmed, or 🤔 still choosing.
 - The host watches the **running total against the sponsor's budget** live, **locks picks**, then uses the **shopping list** (with checkboxes and the change expected) and the **hand-out list** (by person, with "picked by X" labels).
 - Finished parties stay in **history** (read-only), with a **"Same as last time"** button.
 
@@ -15,7 +17,7 @@ Stack: Next.js 16 (App Router, Cache Components) · TypeScript (strict) · Tailw
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. **Run the migration.** Use either option:
-   - **SQL editor:** paste [`supabase/migrations/20261208000000_init.sql`](supabase/migrations/20261208000000_init.sql) and run it.
+   - **SQL editor:** run each file in [`supabase/migrations/`](supabase/migrations/) in name order (`…000000_init.sql`, `…010000_fix_host_delete.sql`, `…020000_one_treat_and_confirm.sql`).
    - **CLI:** `npx supabase login`, then `npx supabase link --project-ref <ref>`, then `npx supabase db push`.
 
    This creates the tables, Row Level Security policies, the participant RPCs, the realtime triggers, and the public `menu-images` storage bucket with per-host write policies.
@@ -49,7 +51,7 @@ npm run dev                  # http://localhost:3000
 npm run seed
 ```
 
-This creates (or reuses) the host user `SEED_HOST_EMAIL`, uploads **8 sample ice creams** (cute generated placeholder art, WebP), and creates a **demo party** in *picking*. Four people join: Nimali picks for "Mr. Samith" as a proxy, and Tharindu is still choosing. It runs through the same RLS policies and RPCs as the app. The seed account has no password yet. Give it one with `npm run host-password -- <SEED_HOST_EMAIL> "<password>"`, then sign in at `/auth/login`.
+This creates (or reuses) the host user `SEED_HOST_EMAIL`, uploads **8 sample ice creams** (cute generated placeholder art, WebP), and creates a **demo party** in *picking*. Four people join: Nimali picks for "Mr. Samith" as a proxy, Nimali and Kasun confirm, Dilini has picked but not confirmed, and Tharindu is still choosing. It runs through the same RLS policies and RPCs as the app. The seed account has no password yet. Give it one with `npm run host-password -- <SEED_HOST_EMAIL> "<password>"`, then sign in at `/auth/login`.
 
 ### Host accounts and passwords (local admin scripts)
 
@@ -67,7 +69,7 @@ Both need the secret key, so they only work on your machine. Use `host-password`
 ```bash
 npm run typecheck   # tsc --noEmit (strict + noUncheckedIndexedAccess)
 npm run lint
-npm run test:db     # runs the migration on PGlite and checks RLS, grants, RPCs and locking (65 checks)
+npm run test:db     # runs the migrations on PGlite and checks RLS, grants, RPCs, one-treat, confirm and locking
 npm run build
 ```
 
@@ -90,7 +92,7 @@ npm run build
 | Who | How they talk to the DB | What stops abuse |
 | --- | --- | --- |
 | **Host** (Supabase Auth) | Tables directly via `supabase-js` | RLS (`host_id = auth.uid()`), plus **column-level grants**. A host can't write `pin`, `host_id`, `base_price`, or an order's item/person, for example. |
-| **Participant** (anon) | **Only** `SECURITY DEFINER` RPCs: `peek_party`, `join_party`, `get_party_state`, `set_order`, `add_proxy_person`, `remove_proxy_person` | No table grants at all. Each RPC checks a 32-byte session token; only its SHA-256 hash is stored. Participants can pick only for people they created. |
+| **Participant** (anon) | **Only** `SECURITY DEFINER` RPCs: `peek_party`, `join_party`, `get_party_state`, `set_order`, `confirm_picks`, `add_proxy_person`, `remove_proxy_person` | No table grants at all. Each RPC checks a 32-byte session token; only its SHA-256 hash is stored. Participants can pick only for people they created. |
 
 **"Locked" is enforced on the server** in three places:
 1. `set_order` and the proxy RPCs row-lock the party (`FOR SHARE`), so a pick can't sneak in while the host is locking.
@@ -109,7 +111,7 @@ The other tables are `participants` (hashed `session_token_hash`), `people` (eac
 
 `usePartyChannel` subscribes to `party:<id>` and runs a debounced refetch on each signal. It also refetches on every (re)subscribe, on tab focus, and on the browser's `online` event, so nothing is missed after a dropped connection.
 
-Participant picks are **optimistic**. Rapid +/− taps are combined per item and sent after a 300 ms pause, and a refetch never overwrites a pick that is still being sent. A participant's session lives in `localStorage`, so a refresh keeps them in the party.
+Participant picks are **optimistic**. Quick taps on different ice creams are combined per person, so only the last choice is sent, and a refetch never overwrites a pick that is still being sent. Confirming first sends anything still waiting. A participant's session lives in `localStorage`, so a refresh keeps them in the party.
 
 ### Project layout
 
@@ -132,5 +134,6 @@ src/lib/                         zod schemas, typed RPC wrappers, money, image c
 
 - Images are resized in the browser to at most 1200 px and encoded as WebP (JPEG on browsers that can't encode WebP) before upload, so `next/image` runs with `unoptimized`.
 - `src/types/database.ts` is hand-written to match the migration. Regenerate it with `npm run db:types` after linking a project.
-- Limits per party: 300 participants, 10 proxies per participant, 20 of one item per person, 140-character notes.
+- **One treat per person** is enforced by the database for every write path: `set_order` swaps the old pick for the new one (with the person row-locked, so two quick taps can't both win), and a trigger refuses a second order or a quantity above 1. Changing a pick clears the participant's confirmation. Parties from before this rule keep their old quantities.
+- Limits per party: 300 participants, 10 proxies per participant, one treat per person, 140-character notes.
 - Accessibility: every input has a label, focus rings are visible, dialogs are native `<dialog>` elements (focus trap, Esc to close), and status is always shown with text or an icon as well as colour. Animations are short and switch off under `prefers-reduced-motion`.

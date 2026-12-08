@@ -112,6 +112,7 @@ export type Database = {
           display_name: string;
           session_token_hash: string;
           joined_at: string;
+          confirmed_at: string | null;
         };
         Insert: never;
         Update: never;
@@ -212,6 +213,10 @@ export type Database = {
           p_qty: number;
           p_note?: string | null;
         };
+        Returns: Json;
+      };
+      confirm_picks: {
+        Args: { p_party_id: string; p_token: string; p_confirmed?: boolean };
         Returns: Json;
       };
     };

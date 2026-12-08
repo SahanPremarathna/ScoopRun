@@ -4,7 +4,6 @@ import { formatMoney, sumMoney } from "@/lib/money";
 import { cn } from "@/lib/cn";
 import type { PartyState } from "@/lib/schemas";
 import type { Pick } from "@/hooks/useParticipantParty";
-import { QtyStepper } from "@/components/ui/QtyStepper";
 import { EmptyState } from "@/components/ui/EmptyState";
 
 export type PickGroup = {
@@ -34,7 +33,7 @@ export function MyPicksList({
   groups,
   readOnly,
   handedOut,
-  onQty,
+  onRemove,
   onEditNote,
   onRemovePerson,
 }: {
@@ -42,7 +41,7 @@ export function MyPicksList({
   groups: PickGroup[];
   readOnly?: boolean;
   handedOut?: Set<string>;
-  onQty?: (personId: string, itemId: string, qty: number, note: string | null) => void;
+  onRemove?: (personId: string, itemId: string) => void;
   onEditNote?: (personId: string, itemId: string) => void;
   onRemovePerson?: (personId: string, name: string) => void;
 }) {
@@ -51,7 +50,7 @@ export function MyPicksList({
   if (visible.length === 0) {
     return (
       <EmptyState emoji="🍨" title="No scoops yet">
-        {readOnly ? "You didn't pick anything this time." : "Tap an ice cream to add it."}
+        {readOnly ? "You didn't pick anything this time." : "Tap an ice cream to pick it — one treat each."}
       </EmptyState>
     );
   }
@@ -79,11 +78,11 @@ export function MyPicksList({
               <li key={item.party_item_id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl bg-vanilla p-2 pl-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-bold text-ink">
-                    {readOnly ? <span className="tabular-nums">{pick.qty} × </span> : null}
+                    {readOnly && pick.qty > 1 ? <span className="tabular-nums">{pick.qty} × </span> : null}
                     {item.name}
                   </p>
                   <p className="text-sm text-ink-soft">
-                    {formatMoney(item.price, currency)} each
+                    {formatMoney(item.price, currency)}
                     {item.is_sold_out ? <span className="ml-1 font-bold text-cherry">· sold out</span> : null}
                   </p>
                   {readOnly ? (
@@ -99,13 +98,14 @@ export function MyPicksList({
                   )}
                 </div>
                 {!readOnly ? (
-                  <QtyStepper
-                    size="sm"
-                    value={pick.qty}
-                    label={`${item.name} for ${g.person.name}`}
-                    disableIncrement={item.is_sold_out}
-                    onChange={(q) => onQty?.(g.person.id, item.party_item_id, q, pick.note)}
-                  />
+                  <button
+                    type="button"
+                    onClick={() => onRemove?.(g.person.id, item.party_item_id)}
+                    aria-label={`Remove ${item.name} for ${g.person.name}`}
+                    className="min-h-11 rounded-full border-2 border-cherry/40 px-4 text-sm font-bold text-cherry hover:bg-cherry/10"
+                  >
+                    Remove
+                  </button>
                 ) : null}
               </li>
             ))}

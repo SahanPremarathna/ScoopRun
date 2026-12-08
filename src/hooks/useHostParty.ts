@@ -11,7 +11,7 @@ import { usePartyChannel, type ConnectionState } from "./usePartyChannel";
 export type HostPartyItem = Tables<"party_items"> & {
   menu_items: { name: string; image_path: string | null; tags: string[] } | null;
 };
-export type HostParticipant = Pick<Tables<"participants">, "id" | "display_name" | "joined_at">;
+export type HostParticipant = Pick<Tables<"participants">, "id" | "display_name" | "joined_at" | "confirmed_at">;
 
 export type HostPartyData = {
   party: Tables<"parties">;
@@ -42,7 +42,7 @@ export function useHostParty(partyId: string) {
     const [party, items, participants, people, lines] = await Promise.all([
       supabase.from("parties").select("*").eq("id", partyId).maybeSingle(),
       supabase.from("party_items").select("*, menu_items(name, image_path, tags)").eq("party_id", partyId).order("sort_order"),
-      supabase.from("participants").select("id, display_name, joined_at").eq("party_id", partyId).order("joined_at"),
+      supabase.from("participants").select("id, display_name, joined_at, confirmed_at").eq("party_id", partyId).order("joined_at"),
       supabase.from("people").select("*").eq("party_id", partyId).order("created_at"),
       supabase.from("party_order_lines").select("*").eq("party_id", partyId).order("created_at"),
     ]);

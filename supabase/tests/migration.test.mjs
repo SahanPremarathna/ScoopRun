@@ -112,8 +112,15 @@ await as('authenticated', A, () => expectOk('host opens picking', `update public
 const piRows = (await db.query('select id from public.party_items where party_id=$1 order by sort_order', [partyId])).rows.map(r => r.id);
 let bossId;
 await as('anon', null, async () => {
-  await expectOk('Nimali picks 2 choc', 'select public.set_order($1,$2,$3,$4,2,$5)', [partyId, nimali.session_token, nimali.person_id, piRows[0], ' no nuts ']);
-  await expectOk('Nimali updates to 3', 'select public.set_order($1,$2,$3,$4,3,$5)', [partyId, nimali.session_token, nimali.person_id, piRows[0], 'no nuts']);
+  await expectOk('Nimali picks choc', 'select public.set_order($1,$2,$3,$4,1,$5)', [partyId, nimali.session_token, nimali.person_id, piRows[0], ' no nuts ']);
+  await expectErr('qty 2 rejected (one treat each)', 'select public.set_order($1,$2,$3,$4,2)', [partyId, nimali.session_token, nimali.person_id, piRows[0]], 'one_treat_only');
+  await expectOk('Nimali swaps to vanilla', 'select public.set_order($1,$2,$3,$4,1)', [partyId, nimali.session_token, nimali.person_id, piRows[2]]);
+  {
+    const st = (await db.query('select public.get_party_state($1,$2) j', [partyId, nimali.session_token])).rows[0].j;
+    const mine = st.orders.filter((o) => o.person_id === nimali.person_id);
+    mine.length === 1 && mine[0].party_item_id === piRows[2] ? ok('swap left exactly one pick') : bad('swap ' + JSON.stringify(mine));
+  }
+  await expectOk('Nimali swaps back to choc with note', 'select public.set_order($1,$2,$3,$4,1,$5)', [partyId, nimali.session_token, nimali.person_id, piRows[0], 'no nuts']);
   const boss = (await db.query(`select public.add_proxy_person($1,$2,'Mr. Samith') j`, [partyId, nimali.session_token])).rows[0].j;
   bossId = boss.person_id;
   boss.status === 'added' ? ok('proxy added') : bad('proxy');
@@ -123,8 +130,18 @@ await as('anon', null, async () => {
   kd.status === 'duplicate_name' && kd.picked_by === 'Nimali' ? ok('cross-participant proxy dup warned') : bad('kd ' + JSON.stringify(kd));
   await expectOk('Nimali picks for Boss', 'select public.set_order($1,$2,$3,$4,1)', [partyId, nimali.session_token, bossId, piRows[1]]);
   await expectErr('Kasun cannot pick for Nimali\'s proxy', 'select public.set_order($1,$2,$3,$4,1)', [partyId, kasun.session_token, bossId, piRows[1]], 'not_your_person');
-  await expectErr('qty 21 rejected', 'select public.set_order($1,$2,$3,$4,21)', [partyId, kasun.session_token, kasun.person_id, piRows[1]], 'invalid_qty');
+  await expectErr('qty 21 rejected', 'select public.set_order($1,$2,$3,$4,21)', [partyId, kasun.session_token, kasun.person_id, piRows[1]], 'one_treat_only');
   await expectOk('Kasun picks vanilla', 'select public.set_order($1,$2,$3,$4,1)', [partyId, kasun.session_token, kasun.person_id, piRows[2]]);
+  // ---- confirm my pick
+  await expectOk('Kasun confirms', 'select public.confirm_picks($1,$2)', [partyId, kasun.session_token]);
+  const cs = (await db.query('select public.get_party_state($1,$2) j', [partyId, kasun.session_token])).rows[0].j;
+  cs.me.confirmed_at ? ok('confirmed_at visible in state') : bad('confirmed_at missing');
+  await expectOk('Kasun changes pick after confirming', 'select public.set_order($1,$2,$3,$4,1)', [partyId, kasun.session_token, kasun.person_id, piRows[0]]);
+  const cs2 = (await db.query('select public.get_party_state($1,$2) j', [partyId, kasun.session_token])).rows[0].j;
+  cs2.me.confirmed_at === null ? ok('changing a pick un-confirms') : bad('still confirmed after change');
+  await expectOk('Kasun back to vanilla', 'select public.set_order($1,$2,$3,$4,1)', [partyId, kasun.session_token, kasun.person_id, piRows[2]]);
+  const empty = (await db.query("select public.join_party($1,'Empty Ed') j", [pin])).rows[0].j;
+  await expectErr('cannot confirm with no picks', 'select public.confirm_picks($1,$2)', [partyId, empty.session_token], 'nothing_picked');
 });
 
 await as('authenticated', A, async () => {
@@ -144,7 +161,7 @@ await as('anon', null, () => expectOk('Boss mango', 'select public.set_order($1,
 await as('authenticated', A, async () => {
   const lines = await db.query('select for_name, picked_by_name, item_name, qty, unit_price::float, line_total::float, is_proxy from public.party_order_lines where party_id=$1 order by for_name', [partyId]);
   const total = lines.rows.reduce((s, r) => s + r.line_total, 0);
-  total === 230 * 3 + 150 + 200 ? ok(`view total ${total}`) : bad('total ' + JSON.stringify(lines.rows));
+  total === 230 + 150 + 200 ? ok(`view total ${total}`) : bad('total ' + JSON.stringify(lines.rows));
   lines.rows.find(r => r.for_name === 'Mr. Samith')?.picked_by_name === 'Nimali' ? ok('for_name + picked_by on proxy line') : bad('proxy line');
   await expectOk('host locks', `update public.parties set status='locked' where id=$1`, [partyId]);
   const la = await db.query('select locked_at from public.parties where id=$1', [partyId]);
@@ -153,6 +170,7 @@ await as('authenticated', A, async () => {
 
 await as('anon', null, async () => {
   await expectErr('pick after lock rejected', 'select public.set_order($1,$2,$3,$4,1)', [partyId, kasun.session_token, kasun.person_id, piRows[0]], 'party_not_open');
+  await expectErr('confirm after lock rejected', 'select public.confirm_picks($1,$2)', [partyId, kasun.session_token], 'party_not_open');
   await expectErr('proxy after lock rejected', `select public.add_proxy_person($1,$2,'X')`, [partyId, kasun.session_token], 'party_not_open');
   const late = (await db.query(`select public.join_party($1,'Late Larry') j`, [pin])).rows[0].j;
   late.status === 'joined' ? ok('late joiner can join locked party (view only)') : bad('late');
@@ -160,7 +178,8 @@ await as('anon', null, async () => {
 
 await as('authenticated', A, async () => {
   await expectOk('host ticks purchased (locked)', 'update public.orders set is_purchased=true where party_item_id=$1', [piRows[0]]);
-  await expectOk('host adjusts qty (locked)', 'update public.orders set qty=2 where party_item_id=$1', [piRows[0]]);
+  await expectErr('host cannot set qty above 1', 'update public.orders set qty=2 where party_item_id=$1', [piRows[0]], 'one_treat_only');
+  await expectOk('host can still edit a pick (locked)', 'update public.orders set qty=1, note=null where party_item_id=$1', [piRows[0]]);
   await expectErr('host cannot change order item', 'update public.orders set party_item_id=$2 where party_item_id=$1', [piRows[0], piRows[1]], 'permission denied');
   await expectOk('host unlocks', `update public.parties set status='picking' where id=$1`, [partyId]);
   await expectOk('host re-locks', `update public.parties set status='locked' where id=$1`, [partyId]);
@@ -188,7 +207,7 @@ await as('anon', null, () => expectErr('join closed/deleted party', 'select publ
     await db.query(`update public.parties set status='picking' where id=$1`, [cParty]);
     cItem = (await db.query('select id from public.party_items where party_id=$1', [cParty])).rows[0].id;
     const j = (await db.query('select public.join_party($1,$2) j', [p.pin, 'Zed'])).rows[0].j;
-    await db.query('select public.set_order($1,$2,$3,$4,2)', [cParty, j.session_token, j.person_id, cItem]);
+    await db.query('select public.set_order($1,$2,$3,$4,1)', [cParty, j.session_token, j.person_id, cItem]);
     await expectErr('menu item used in a party cannot be deleted on its own', 'delete from public.menu_items where id=$1', [cMenu], 'foreign key');
     await db.query(`update public.parties set status='closed' where id=$1`, [cParty]);
   });

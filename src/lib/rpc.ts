@@ -25,6 +25,8 @@ const FRIENDLY: Record<string, string> = {
   item_not_found: "That ice cream isn't on today's menu.",
   sold_out: "Sorry — that one just sold out! 😢",
   invalid_qty: "Max 20 of one thing, please 😄",
+  one_treat_only: "One treat each! Tap another ice cream to switch.",
+  nothing_picked: "Pick an ice cream first 🍦",
   invalid_note: "Keep the note under 140 characters.",
   too_many_proxies: "That's a lot of people! Max 10 per person.",
   invalid_status_transition: "That step isn't possible right now.",
@@ -118,4 +120,12 @@ export async function setOrder(args: {
       p_note: args.note,
     }),
   );
+}
+
+/** Mark "I'm done picking" (or undo it). Returns the new confirmed_at (null when undone). */
+export async function confirmPicks(partyId: string, token: string, confirmed = true): Promise<string | null> {
+  const res = unwrap(
+    await db().rpc("confirm_picks", { p_party_id: partyId, p_token: token, p_confirmed: confirmed }),
+  ) as { confirmed_at?: string | null } | null;
+  return res?.confirmed_at ?? null;
 }

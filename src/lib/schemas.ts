@@ -122,7 +122,12 @@ export const partyStateSchema = z.object({
     sponsor_name: z.string(),
     status: partyStatusSchema,
   }),
-  me: z.object({ participant_id: z.uuid(), display_name: z.string() }),
+  me: z.object({
+    participant_id: z.uuid(),
+    display_name: z.string(),
+    // nullish: tolerate a database that has not run the confirm migration yet
+    confirmed_at: z.string().nullish(),
+  }),
   items: z.array(
     z.object({
       party_item_id: z.uuid(),
