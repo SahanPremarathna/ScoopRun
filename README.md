@@ -22,10 +22,10 @@ Stack: Next.js 16 (App Router, Cache Components) · TypeScript (strict) · Tailw
 3. **Auth → URL configuration:**
    - Site URL: `http://localhost:3000` locally, your Vercel URL in production.
    - Redirect URLs: add `http://localhost:3000/auth/callback` and `https://<your-app>.vercel.app/auth/callback`.
-4. **Auth → Providers → Email:** keep it enabled (magic links). The built-in mailer is heavily rate-limited, so for real use add SMTP under Auth → SMTP settings.
+4. **Auth → Providers → Email:** keep Email enabled and **turn OFF "Confirm email"**. Hosts sign in with **email + password**, so Supabase never needs to send an email (and its mailer rate limit never applies).
 5. **Realtime → Settings:** make sure *public* channels are allowed (this is the default). The app only receives payload-free "something changed" signals on `party:<uuid>` and then refetches through RLS or RPC, so no data travels over the socket.
 
-> **Who can be a host?** Anyone who signs in with a magic link. To restrict hosting to your company, turn off sign-ups (Auth → Providers → Email → "Allow new users to sign up") and invite hosts from the dashboard.
+> **Who can be a host?** Anyone who creates an account on `/auth/login`. To restrict hosting, turn off sign-ups (Auth → Providers → Email → "Allow new users to sign up") and create hosts with `npm run host-password` (below) or from the dashboard.
 
 ## 2. Run locally
 
@@ -49,7 +49,16 @@ npm run dev                  # http://localhost:3000
 npm run seed
 ```
 
-This creates (or reuses) the host user `SEED_HOST_EMAIL`, uploads **8 sample ice creams** (cute generated placeholder art, WebP), and creates a **demo party** in *picking*. Four people join: Nimali picks for "Mr. Samith" as a proxy, and Tharindu is still choosing. It runs through the same RLS policies and RPCs as the app. Then sign in at `/host` with a magic link to that email.
+This creates (or reuses) the host user `SEED_HOST_EMAIL`, uploads **8 sample ice creams** (cute generated placeholder art, WebP), and creates a **demo party** in *picking*. Four people join: Nimali picks for "Mr. Samith" as a proxy, and Tharindu is still choosing. It runs through the same RLS policies and RPCs as the app. The seed account has no password yet. Give it one with `npm run host-password -- <SEED_HOST_EMAIL> "<password>"`, then sign in at `/auth/login`.
+
+### Host accounts and passwords (local admin scripts)
+
+```bash
+npm run host-password -- you@company.com "new-password"   # set or reset a password (creates the host if needed)
+npm run host-link -- you@company.com                      # one-time sign-in link, no email sent
+```
+
+Both need the secret key, so they only work on your machine. Use `host-password` for accounts created before passwords existed, or when a host forgets their password (there is no email-based reset).
 
 `npm run seed -- --preview ./out` only renders the placeholder art to PNG/WebP, without touching Supabase.
 

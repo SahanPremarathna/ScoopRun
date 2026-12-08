@@ -1,7 +1,8 @@
 // Exercises the Scoop-Run migration on PGlite with minimal Supabase stubs.
 import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 const migrationPath = process.argv[2];
 const db = new PGlite({ extensions: { pgcrypto } });
@@ -42,9 +43,14 @@ async function expectErr(label, sql, params, match) {
 const one = (r) => r?.rows?.[0] ? Object.values(r.rows[0])[0] : undefined;
 
 await db.exec(stubs);
-const migration = readFileSync(migrationPath, 'utf8');
-try { await db.exec(migration); ok('migration applied'); }
-catch (e) { bad('migration: ' + e.message); process.exit(1); }
+// Accept a single .sql file or a migrations directory (applied in filename order).
+const files = statSync(migrationPath).isDirectory()
+  ? readdirSync(migrationPath).filter((f) => f.endsWith('.sql')).sort().map((f) => join(migrationPath, f))
+  : [migrationPath];
+for (const f of files) {
+  try { await db.exec(readFileSync(f, 'utf8')); ok('migration applied: ' + f.split(/[\/]/).pop()); }
+  catch (e) { bad('migration ' + f + ': ' + e.message); process.exit(1); }
+}
 
 const A = '11111111-1111-1111-1111-111111111111';
 const B = '22222222-2222-2222-2222-222222222222';
@@ -169,6 +175,29 @@ await as('authenticated', A, async () => {
 });
 
 await as('anon', null, () => expectErr('join closed/deleted party', 'select public.join_party($1,$2)', ['123456', 'Z'], 'party_not_found'));
+
+// ---- Deleting a host account (e.g. from the Supabase dashboard) cascades cleanly
+{
+  const C = '33333333-3333-3333-3333-333333333333';
+  await db.exec(`insert into auth.users values ('${C}','c@x.com');`);
+  let cParty, cItem, cMenu;
+  await as('authenticated', C, async () => {
+    cMenu = (await db.query(`insert into public.menu_items (name, price) values ('Cone', 100) returning id`)).rows[0].id;
+    const p = (await db.query(`select * from public.create_party('S', $1::jsonb)`, [JSON.stringify([{ menu_item_id: cMenu }])])).rows[0];
+    cParty = p.id;
+    await db.query(`update public.parties set status='picking' where id=$1`, [cParty]);
+    cItem = (await db.query('select id from public.party_items where party_id=$1', [cParty])).rows[0].id;
+    const j = (await db.query('select public.join_party($1,$2) j', [p.pin, 'Zed'])).rows[0].j;
+    await db.query('select public.set_order($1,$2,$3,$4,2)', [cParty, j.session_token, j.person_id, cItem]);
+    await expectErr('menu item used in a party cannot be deleted on its own', 'delete from public.menu_items where id=$1', [cMenu], 'foreign key');
+    await db.query(`update public.parties set status='closed' where id=$1`, [cParty]);
+  });
+  await db.exec('reset role;');
+  await db.exec("select set_config('request.jwt.claim.sub', '', false);");
+  await expectOk('delete host account with a closed party + orders', `delete from auth.users where id=$1`, [C]);
+  const left = await db.query(`select (select count(*) from public.parties where host_id=$1)::int p, (select count(*) from public.menu_items where host_id=$1)::int m`, [C]);
+  left.rows[0].p === 0 && left.rows[0].m === 0 ? ok('host data removed with the account') : bad('leftover host data ' + JSON.stringify(left.rows[0]));
+}
 
 const msgs = await db.query(`select count(*)::int n, count(distinct topic)::int t, bool_or(private) p from realtime.messages`);
 msgs.rows[0].n > 10 && msgs.rows[0].p === false ? ok(`realtime signals sent: ${msgs.rows[0].n} on ${msgs.rows[0].t} topics, public`) : bad('realtime ' + JSON.stringify(msgs.rows[0]));

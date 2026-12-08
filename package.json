@@ -8,9 +8,11 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
-    "test:db": "node supabase/tests/migration.test.mjs supabase/migrations/20261208000000_init.sql",
+    "test:db": "node supabase/tests/migration.test.mjs supabase/migrations",
     "seed": "tsx scripts/seed.ts",
-    "db:types": "supabase gen types typescript --linked --schema public > src/types/database.ts"
+    "db:types": "supabase gen types typescript --linked --schema public > src/types/database.ts",
+    "host-link": "tsx scripts/host-link.ts",
+    "host-password": "tsx scripts/host-password.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

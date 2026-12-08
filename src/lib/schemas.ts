@@ -63,6 +63,11 @@ export type PartyFormInput = z.infer<typeof partyFormSchema>;
 
 export const emailSchema = z.email("That doesn't look like an email address");
 
+export const passwordSchema = z
+  .string()
+  .min(8, "Use at least 8 characters")
+  .max(72, "That password is too long (max 72)");
+
 /** Parses a user-typed money string ("1,500.50") into a number, null when empty, NaN when invalid. */
 export function parseMoneyInput(raw: string): number | null {
   const cleaned = raw.replace(/[,\s]/g, "");
